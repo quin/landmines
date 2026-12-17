@@ -112,13 +112,16 @@ export function packageDirectory(directory: string) {
   return current;
 }
 
-export function fileImports(filename: string) {
+export function fileImports(
+  filename: string,
+  text = readFileSync(filename, "utf8"),
+) {
   const imports: ModuleImport[] = [];
 
   let file;
 
   try {
-    file = parse(readFileSync(filename, "utf8"), {
+    file = parse(text, {
       sourceType: "unambiguous",
       plugins: ["typescript", "jsx"],
     });

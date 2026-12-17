@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Linter } from "eslint";
 import type { ESLint } from "eslint";
 import { expect, test } from "vitest";
@@ -132,4 +135,27 @@ test("leaves clipboard reads outside browser tests in process", () => {
       "no-clipboard-read-text",
     ),
   ).toStrictEqual([]);
+});
+
+test("every rule lints an unsaved file whose directory is not on disk yet", () => {
+  const base = join(tmpdir(), `landmines-${randomUUID()}`);
+
+  const messages = new Linter({ cwd: base }).verify(
+    "// draft\nexport const value = 1;\n",
+    {
+      files: ["**/*.{js,ts,mts}"],
+      plugins: { landmines: landmines as unknown as ESLint.Plugin },
+      rules: Object.fromEntries(
+        Object.keys(landmines.rules).map((rule) => [
+          `landmines/${rule}`,
+          "error",
+        ]),
+      ),
+    },
+    { filename: join(base, "src", "draft.test.ts") },
+  );
+
+  expect(messages.map(({ ruleId }) => ruleId)).toContain(
+    "landmines/no-comments",
+  );
 });

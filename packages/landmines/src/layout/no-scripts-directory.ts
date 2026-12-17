@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { directoryEntries } from "../lib/directory-entries.ts";
 import { join, relative, sep } from "node:path";
 import { defineRule } from "@oxlint/plugins";
 
@@ -26,7 +26,7 @@ function scriptsDirectoryFiles(directory: string) {
   const pending = [directory];
 
   for (let current = pending.pop(); current; current = pending.pop()) {
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
+    for (const entry of directoryEntries(current)) {
       if (entry.name.startsWith(".") || entry.name === "node_modules") {
         continue;
       }

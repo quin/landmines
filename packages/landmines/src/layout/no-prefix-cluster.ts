@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { directoryEntries } from "../lib/directory-entries.ts";
 import { basename, dirname, relative } from "node:path";
 import { defineRule } from "@oxlint/plugins";
 
@@ -140,7 +140,7 @@ export const noPrefixCluster = defineRule({
           return;
         }
 
-        const files = readdirSync(directory, { withFileTypes: true })
+        const files = directoryEntries(directory)
           .filter((entry) => entry.isFile() && moduleFile.test(entry.name))
           .map((entry) => entry.name)
           .toSorted();

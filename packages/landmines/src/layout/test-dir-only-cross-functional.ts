@@ -1,10 +1,11 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { defineRule } from "@oxlint/plugins";
 
 import { z } from "zod";
 
 import { allowlistProperties } from "../lib/allowlist.ts";
+import { directoryEntries } from "../lib/directory-entries.ts";
 import {
   fileImports,
   packageDirectory,
@@ -41,14 +42,16 @@ function testDirectory(filename: string) {
   return index === -1 ? undefined : join(root, ...parts.slice(0, index + 1));
 }
 
-function isCrossFunctional(filename: string, extra: readonly RegExp[]) {
+function isCrossFunctional(
+  filename: string,
+  extra: readonly RegExp[],
+  text: string,
+) {
   const name = basename(filename);
 
   const parts = relative(packageDirectory(dirname(filename)), filename).split(
     sep,
   );
-
-  const text = readFileSync(filename, "utf8");
 
   return (
     parts.includes("e2e") ||
@@ -60,21 +63,29 @@ function isCrossFunctional(filename: string, extra: readonly RegExp[]) {
   );
 }
 
-function isUnitTest(filename: string, extra: readonly RegExp[]) {
-  const known = unitTests.get(filename);
+function isUnitTest(
+  filename: string,
+  extra: readonly RegExp[],
+  source?: string,
+) {
+  const known = source === undefined ? unitTests.get(filename) : undefined;
 
   if (known !== undefined) {
     return known;
   }
 
-  const imports = isCrossFunctional(filename, extra)
+  const text = source ?? readFileSync(filename, "utf8");
+
+  const imports = isCrossFunctional(filename, extra, text)
     ? undefined
-    : fileImports(filename);
+    : fileImports(filename, text);
 
   const unit =
     imports !== undefined && packageSources(filename, imports).length > 0;
 
-  unitTests.set(filename, unit);
+  if (source === undefined) {
+    unitTests.set(filename, unit);
+  }
 
   return unit;
 }
@@ -133,7 +144,7 @@ export const testDirOnlyCrossFunctional = defineRule({
           ) ?? [];
 
         if (allowed === undefined) {
-          if (isUnitTest(filename, extra)) {
+          if (isUnitTest(filename, extra, context.sourceCode.text)) {
             context.report({
               node: program,
               messageId: "unit",
@@ -144,10 +155,7 @@ export const testDirOnlyCrossFunctional = defineRule({
           return;
         }
 
-        const tests = readdirSync(directory, {
-          recursive: true,
-          withFileTypes: true,
-        })
+        const tests = directoryEntries(directory, true)
           .filter((file) => file.isFile() && testName.test(file.name))
           .map((file) => join(file.parentPath, file.name))
           .filter((file) => !file.split(sep).includes("node_modules"))
