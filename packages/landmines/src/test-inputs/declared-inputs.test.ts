@@ -275,3 +275,19 @@ test("a directory named like a source file is not read as a source", () => {
     "iac/other/state.json",
   ]);
 });
+
+test("an unsaved test file that is not on disk yet is still checked", () => {
+  const config: Linter.Config = {
+    plugins: plugin,
+    rules: { "testing/inputs": "error" },
+  };
+
+  const messages = linter
+    .verify(`${imports}${outsideRead}`, config, {
+      filename: join(root, "pkgs/app/src/unsaved/draft.test.js"),
+    })
+    .map(({ message }) => message);
+
+  expect(messages).toHaveLength(1);
+  expect(messages[0]).toContain("iac/other/state.json");
+});

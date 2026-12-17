@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, extname, join, relative, sep } from "node:path";
 import { ResolverFactory } from "oxc-resolver";
 import type { NapiResolveOptions } from "oxc-resolver";
@@ -10,6 +10,7 @@ import {
   traverse,
 } from "@babel/types";
 import type { Node } from "@babel/types";
+import { canonicalPath } from "./canonical-path.ts";
 
 export interface ModuleImport {
   specifier: string;
@@ -226,7 +227,7 @@ export function packageSources(
   testFilename: string,
   imports: readonly ModuleImport[],
 ) {
-  const filename = realpathSync(testFilename);
+  const filename = canonicalPath(testFilename);
   const directory = packageDirectory(dirname(filename));
 
   return localModules(filename, directory, imports).filter(
@@ -243,7 +244,7 @@ export function testOwner(
   testFilename: string,
   imports: readonly ModuleImport[],
 ) {
-  const filename = realpathSync(testFilename);
+  const filename = canonicalPath(testFilename);
   const directory = packageDirectory(dirname(filename));
   const source = join(directory, "src");
   const visited = new Set<string>([filename]);
@@ -376,7 +377,7 @@ export function testOwner(
 }
 
 export function isOwnedTest(filename: string, owner: string) {
-  const location = relative(owner, dirname(realpathSync(filename))).split(sep);
+  const location = relative(owner, dirname(canonicalPath(filename))).split(sep);
 
   return location[0] === "" || testDirectories.has(location[0] ?? "");
 }
