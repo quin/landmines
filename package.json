@@ -1,0 +1,54 @@
+{
+  "name": "@interfere/landmines",
+  "version": "0.4.0-dim-sum.1",
+  "description": "Oxlint rules that keep AI-written code honest: real implementations, real signals, no flake masking.",
+  "keywords": [
+    "agents",
+    "ai",
+    "lint",
+    "msw",
+    "oxlint",
+    "oxlint-plugin",
+    "testing"
+  ],
+  "homepage": "https://github.com/interfere-inc/landmines#readme",
+  "bugs": "https://github.com/interfere-inc/landmines/issues",
+  "license": "MIT",
+  "author": "Interfere, Inc.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/interfere-inc/landmines.git",
+    "directory": "packages/landmines"
+  },
+  "files": [
+    "dist",
+    "configs"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/plugin.d.mts",
+      "default": "./dist/plugin.mjs"
+    },
+    "./configs/*.json": "./configs/*.json",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "dependencies": {
+    "@babel/parser": "8.0.4",
+    "@babel/types": "8.0.4",
+    "@oxlint/plugins": "1.81.0",
+    "jsonc-parser": "3.3.1",
+    "oxc-resolver": "11.24.2",
+    "zod": "4.6.6"
+  },
+  "peerDependencies": {
+    "oxlint": ">=1.81.0"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}
