@@ -8,6 +8,13 @@ import { getBindingIdentifiers, isFunction, isScopable, traverse } from "@babel/
 import { parse as parse$1 } from "jsonc-parser";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
+// src/lib/directory-entries.ts
+function directoryEntries(directory, recursive = false) {
+	return existsSync(directory) ? readdirSync(directory, {
+		recursive,
+		withFileTypes: true
+	}) : [];
+}
 // src/lib/allowlist.ts
 const allowlistProperties = { allow: {
 	type: "object",
@@ -215,7 +222,7 @@ const noPrefixCluster = defineRule({
 			const filename = context.physicalFilename.replaceAll("\\", "/");
 			const directory = dirname(filename);
 			if (routes.test(directory)) return;
-			const files = readdirSync(directory, { withFileTypes: true }).filter((entry) => entry.isFile() && moduleFile.test(entry.name)).map((entry) => entry.name).toSorted();
+			const files = directoryEntries(directory).filter((entry) => entry.isFile() && moduleFile.test(entry.name)).map((entry) => entry.name).toSorted();
 			if (files.find((file) => lintedFile$1.test(file) && !/\.d\.[cm]?ts$/u.test(file) && !isGeneratedPath(file)) !== basename(filename)) return;
 			const counts = clusters(directory, files);
 			const listed = new Map(allowances(context).flatMap(([entry, allowed]) => {
@@ -270,7 +277,7 @@ function scriptsDirectory(root, filename) {
 function scriptsDirectoryFiles(directory) {
 	const files = [];
 	const pending = [directory];
-	for (let current = pending.pop(); current; current = pending.pop()) for (const entry of readdirSync(current, { withFileTypes: true })) {
+	for (let current = pending.pop(); current; current = pending.pop()) for (const entry of directoryEntries(current)) {
 		if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
 		const path = join(current, entry.name);
 		if (entry.isDirectory()) pending.push(path);
@@ -325,9 +332,13 @@ const noScriptsDirectory = defineRule({
 });
 // src/lib/canonical-path.ts
 function canonicalPath(file) {
-	if (existsSync(file)) return realpathSync(file);
-	const parent = dirname(file);
-	return parent === file ? file : join(canonicalPath(parent), basename(file));
+	const missing = [];
+	let existing = file;
+	while (!existsSync(existing) && dirname(existing) !== existing) {
+		missing.unshift(basename(existing));
+		existing = dirname(existing);
+	}
+	return join(realpathSync(existing), ...missing);
 }
 // src/lib/test-owner.ts
 const companion = /\.(?:test|e2e|fixture|test-utils)\./u;
@@ -400,11 +411,11 @@ function packageDirectory(directory) {
 	}
 	return current;
 }
-function fileImports(filename) {
+function fileImports(filename, text = readFileSync(filename, "utf8")) {
 	const imports = [];
 	let file;
 	try {
-		file = parse(readFileSync(filename, "utf8"), {
+		file = parse(text, {
 			sourceType: "unambiguous",
 			plugins: ["typescript", "jsx"]
 		});
@@ -538,18 +549,18 @@ function testDirectory(filename) {
 	const index = parts.findIndex((part, position) => position < parts.length - 1 && directoryNames.has(part));
 	return index === -1 ? void 0 : join(root, ...parts.slice(0, index + 1));
 }
-function isCrossFunctional(filename, extra) {
+function isCrossFunctional(filename, extra, text) {
 	const name = basename(filename);
 	const parts = relative(packageDirectory(dirname(filename)), filename).split(sep);
-	const text = readFileSync(filename, "utf8");
 	return parts.includes("e2e") || parts.includes("integration") || endToEndName.test(name) || integrationName.test(name) || /["']cloudflare:test["']/u.test(text) && /\bSELF\b/u.test(text) || [...crossFunctionalSource, ...extra].some((pattern) => pattern.test(text));
 }
-function isUnitTest(filename, extra) {
-	const known = unitTests.get(filename);
+function isUnitTest(filename, extra, source) {
+	const known = source === void 0 ? unitTests.get(filename) : void 0;
 	if (known !== void 0) return known;
-	const imports = isCrossFunctional(filename, extra) ? void 0 : fileImports(filename);
+	const text = source ?? readFileSync(filename, "utf8");
+	const imports = isCrossFunctional(filename, extra, text) ? void 0 : fileImports(filename, text);
 	const unit = imports !== void 0 && packageSources$1(filename, imports).length > 0;
-	unitTests.set(filename, unit);
+	if (source === void 0) unitTests.set(filename, unit);
 	return unit;
 }
 const testDirOnlyCrossFunctional = defineRule({
@@ -584,17 +595,14 @@ const testDirOnlyCrossFunctional = defineRule({
 			if (directory === void 0) return;
 			const [entry, allowed] = allowances(context).find(([candidate]) => isEntryFor(context.cwd, directory, candidate)) ?? [];
 			if (allowed === void 0) {
-				if (isUnitTest(filename, extra)) context.report({
+				if (isUnitTest(filename, extra, context.sourceCode.text)) context.report({
 					node: program,
 					messageId: "unit",
 					data: { directory: relative(context.cwd, directory) }
 				});
 				return;
 			}
-			const tests = readdirSync(directory, {
-				recursive: true,
-				withFileTypes: true
-			}).filter((file) => file.isFile() && testName.test(file.name)).map((file) => join(file.parentPath, file.name)).filter((file) => !file.split(sep).includes("node_modules")).toSorted();
+			const tests = directoryEntries(directory, true).filter((file) => file.isFile() && testName.test(file.name)).map((file) => join(file.parentPath, file.name)).filter((file) => !file.split(sep).includes("node_modules")).toSorted();
 			if (tests[0] !== filename) return;
 			const count = tests.filter((test) => isUnitTest(test, extra)).length;
 			const data = {
@@ -876,7 +884,7 @@ const maxFilesPerDirectory = defineRule({
 			const filename = context.physicalFilename;
 			if (!isCountedSource(filename)) return;
 			const directory = dirname(filename);
-			const siblings = readdirSync(directory, { withFileTypes: true }).filter((entry) => entry.isFile() && isCountedSource(entry.name) && !isTestFile(entry.name) && !isGeneratedPath(entry.name)).map((entry) => entry.name).toSorted();
+			const siblings = directoryEntries(directory).filter((entry) => entry.isFile() && isCountedSource(entry.name) && !isTestFile(entry.name) && !isGeneratedPath(entry.name)).map((entry) => entry.name).toSorted();
 			if (siblings[0] !== basename(filename)) return;
 			const count = siblings.length;
 			const policy = sizePolicy(context, 20, "directory");
